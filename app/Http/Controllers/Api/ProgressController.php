@@ -106,32 +106,9 @@ class ProgressController extends Controller
             }
         }
 
-        // 6. Buka Misi Selanjutnya (Next Order)
-        $currentOrder = $currentPivot->order;
-        $nextOrder = $currentOrder + 1;
-
-        // Cari ID user_missions berikutnya
-        // Misi berikutnya = urutan terdekat setelah misi ini yang belum selesai
-        // (tetap benar walaupun ada misi yang dihapus admin sehingga urutan bolong).
-        $nextMissionPivot = \DB::select('SELECT id, mission_id FROM user_missions WHERE user_id = ? AND `order` > ? AND status <> "completed" ORDER BY `order` ASC LIMIT 1', [$user->id, $currentOrder]);
-
+        // 6. Tidak ada penguncian bertahap: semua misi sudah terbuka sejak awal,
+        //    jadi menyelesaikan satu misi tidak membuka misi lain.
         $nextMissionData = null;
-        if (!empty($nextMissionPivot)) {
-            $nextPivotId = $nextMissionPivot[0]->id;
-            $nextMissionId = $nextMissionPivot[0]->mission_id;
-
-            // Unlock Next Mission
-            \DB::update('UPDATE user_missions SET status = "in_progress", updated_at = NOW() WHERE id = ?', [$nextPivotId]);
-
-            // Ambil Info Judul
-            $nextMissionInfo = \DB::select('SELECT id, title FROM missions WHERE id = ?', [$nextMissionId]);
-            if (!empty($nextMissionInfo)) {
-                $nextMissionData = [
-                    'id' => $nextMissionInfo[0]->id,
-                    'title' => $nextMissionInfo[0]->title
-                ];
-            }
-        }
 
         return response()->json([
             'message' => 'Misi Selesai!',

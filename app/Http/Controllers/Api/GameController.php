@@ -16,8 +16,9 @@ class GameController extends Controller
 
     /**
      * Mengambil daftar misi milik user.
-     * - User baru: urutan misi dibuat acak per kategori.
+     * - User baru: urutan tampil dibuat acak per kategori, supaya pemain tidak menumpuk di lokasi yang sama.
      * - User lama: misi yang baru ditambahkan admin otomatis ditambahkan di akhir daftar.
+     * - Semua misi langsung terbuka (status 'in_progress' = bisa dikerjakan); tidak ada penguncian bertahap.
      */
     public function getMissions(Request $request)
     {
@@ -27,7 +28,6 @@ class GameController extends Controller
             $this->generateRandomMissionsForUser($user);
         } else {
             $this->appendNewMissionsForUser($user);
-            $this->ensureOneOpenMission($user);
         }
 
         $missions = $user->missions()->with('badge')->get();
@@ -52,7 +52,7 @@ class GameController extends Controller
         foreach ($this->orderedMissions() as $mission) {
             $syncData[$mission->id] = [
                 'order' => $order,
-                'status' => $order === 1 ? 'in_progress' : 'locked',
+                'status' => 'in_progress',
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
@@ -68,32 +68,18 @@ class GameController extends Controller
         if ($newMissions->isEmpty()) return;
 
         $maxOrder = (int) DB::table('user_missions')->where('user_id', $user->id)->max('order');
-        // Jika semua misi lama sudah selesai, misi baru pertama langsung dibuka.
-        $hasOpen = DB::table('user_missions')->where('user_id', $user->id)
-            ->whereIn('status', ['in_progress', 'locked'])->exists();
 
         $syncData = [];
         $order = $maxOrder + 1;
-        foreach ($newMissions as $i => $mission) {
+        foreach ($newMissions as $mission) {
             $syncData[$mission->id] = [
                 'order' => $order++,
-                'status' => (!$hasOpen && empty($syncData)) ? 'in_progress' : 'locked',
+                'status' => 'in_progress',
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
         }
         $user->missions()->attach($syncData);
-    }
-
-    /** Jika misi yang sedang berjalan dihapus admin, buka misi terkunci berikutnya. */
-    private function ensureOneOpenMission($user): void
-    {
-        $hasInProgress = DB::table('user_missions')->where('user_id', $user->id)->where('status', 'in_progress')->exists();
-        if ($hasInProgress) return;
-        $next = DB::table('user_missions')->where('user_id', $user->id)->where('status', 'locked')->orderBy('order')->first();
-        if ($next) {
-            DB::table('user_missions')->where('id', $next->id)->update(['status' => 'in_progress', 'updated_at' => now()]);
-        }
     }
 
     public function getMissionDetail(Mission $mission)
